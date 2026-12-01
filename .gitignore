@@ -1,0 +1,4 @@
+bot_data.pkl
+bot_files/
+__pycache__/
+*.py[cod]
