@@ -6,6 +6,7 @@ import uuid
 import json
 import time
 import re
+from urllib.parse import urlparse
 import img2pdf
 import qrcode
 import yt_dlp
@@ -30,6 +31,37 @@ from telegram.request import HTTPXRequest
 
 
 TOKEN = os.environ["BOT_TOKEN"]
+
+
+def youtube_cookie_options(query):
+    if query.startswith("ytsearch"):
+        is_youtube = True
+    else:
+        hostname = (urlparse(query).hostname or "").lower()
+        is_youtube = (
+            hostname == "youtube.com"
+            or hostname.endswith(".youtube.com")
+            or hostname == "youtu.be"
+        )
+
+    if not is_youtube:
+        return {}
+
+    cookie_file = os.environ.get("YOUTUBE_COOKIES_FILE")
+    if not cookie_file:
+        cookie_file = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "www.youtube.com_cookies.txt",
+        )
+        if not os.path.isfile(cookie_file):
+            return {}
+
+    if not os.path.isfile(cookie_file):
+        raise FileNotFoundError(
+            "Configured YouTube cookies file does not exist"
+        )
+
+    return {"cookiefile": cookie_file}
 
 
 def find_javascript_runtime():
@@ -534,6 +566,7 @@ async def do_mp3(message, context, query):
     status_task = None
 
     try:
+        opts.update(youtube_cookie_options(query))
         status_task = asyncio.create_task(update_status())
         path, title = await asyncio.to_thread(run)
         finished.set()

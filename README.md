@@ -53,8 +53,18 @@ python bot.py
 
 Downloads depend on yt-dlp and the platform's current availability and access rules. Private, login-restricted, expired, or otherwise unavailable content cannot be downloaded. Use downloaded content only when you have the right to do so and in accordance with applicable terms.
 
+## YouTube cookies on Render
+
+For YouTube downloads using your own signed-in session, add the cookie export as a **Secret File** in the Render service, named `www.youtube.com_cookies.txt`. Set the `YOUTUBE_COOKIES_FILE` environment variable to:
+
+```text
+/etc/secrets/www.youtube.com_cookies.txt
+```
+
+Save the changes and redeploy. Locally, the bot can use `www.youtube.com_cookies.txt` from the project directory, or use `YOUTUBE_COOKIES_FILE` to point to a different file. Cookies are only passed to YouTube downloads. Never commit or share the cookie file; it grants access to your account. The local filename is excluded from Git and Docker build contexts.
+
 ## Important
 
 - Revoke any bot token that has been shared or exposed.
-- Do not commit tokens, `.pkl` files, or `bot_files/` to GitHub.
+- Do not commit tokens, cookies, `.pkl` files, or `bot_files/` to GitHub.
 - MP3 downloading depends on YouTube availability, yt-dlp compatibility, FFmpeg, and applicable platform terms and permissions.
