@@ -36,6 +36,7 @@ from services.downloader import (
     youtube_cookie_options,
 )
 from utils.links import extract_supported_url
+from utils.progress import format_progress_percent
 
 
 LOGGER = logging.getLogger(__name__)
@@ -43,6 +44,8 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 STORAGE_RETENTION_SECONDS = 3 * 24 * 60 * 60
@@ -510,7 +513,7 @@ async def do_mp3(message, context, query):
 
     def progress_hook(data):
         if data.get("status") == "downloading":
-            percent = data.get("_percent_str", "").strip()
+            percent = format_progress_percent(data)
             progress["status"] = f"Downloading{f' {percent}' if percent else ''}"
         elif data.get("status") == "finished":
             progress["status"] = "Converting to MP3"
@@ -915,7 +918,7 @@ async def do_social_download(message, context, url, max_height=None):
 
     def progress_hook(data):
         if data.get("status") == "downloading":
-            percent = data.get("_percent_str", "").strip()
+            percent = format_progress_percent(data)
             progress["status"] = f"Downloading{f' {percent}' if percent else ''}"
         elif data.get("status") == "finished":
             progress["status"] = "Preparing media"

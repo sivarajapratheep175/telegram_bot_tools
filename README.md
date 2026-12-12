@@ -36,7 +36,9 @@ python bot.py
 ```
 
 The bot also accepts `BOT_TOKEN` as an environment variable, which is useful
-for deployment. The local `.env` file is ignored by Git.
+for deployment. When both are set, the local `.env` value takes precedence.
+For deployment, do not include `.env`; set `BOT_TOKEN` in the hosting
+provider's environment settings. The local `.env` file is ignored by Git.
 
 ## Use
 
