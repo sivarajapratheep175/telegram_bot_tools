@@ -6,7 +6,7 @@ import uuid
 import json
 import time
 import re
-from urllib.parse import urlparse
+import logging
 import img2pdf
 import qrcode
 import yt_dlp
@@ -29,64 +29,20 @@ from telegram.ext import (
 )
 from telegram.request import HTTPXRequest
 
-
-TOKEN = os.environ["BOT_TOKEN"]
-
-
-def youtube_cookie_options(query):
-    if query.startswith("ytsearch"):
-        is_youtube = True
-    else:
-        hostname = (urlparse(query).hostname or "").lower()
-        is_youtube = (
-            hostname == "youtube.com"
-            or hostname.endswith(".youtube.com")
-            or hostname == "youtu.be"
-        )
-
-    if not is_youtube:
-        return {}
-
-    cookie_file = os.environ.get("YOUTUBE_COOKIES_FILE")
-    if not cookie_file:
-        cookie_file = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "www.youtube.com_cookies.txt",
-        )
-        if not os.path.isfile(cookie_file):
-            return {}
-
-    if not os.path.isfile(cookie_file):
-        raise FileNotFoundError(
-            "Configured YouTube cookies file does not exist"
-        )
-
-    return {"cookiefile": cookie_file}
+from config import BOT_TOKEN
+from services.downloader import (
+    extract_link_metadata,
+    javascript_runtime_option,
+    youtube_cookie_options,
+)
+from utils.links import extract_supported_url
 
 
-def find_javascript_runtime():
-    candidates = [
-        shutil.which("node"),
-        shutil.which("nodejs"),
-        shutil.which("deno"),
-        os.environ.get("NODE_BINARY"),
-    ]
-
-    for candidate in candidates:
-        if candidate and os.path.isfile(candidate):
-            name = "node" if "node" in os.path.basename(candidate).lower() else "deno"
-            return name, candidate
-
-    return None
-
-
-def javascript_runtime_option():
-    runtime = find_javascript_runtime()
-    if runtime is None:
-        return {}
-
-    name, path = runtime
-    return {"js_runtimes": {name: {"path": path}}}
+LOGGER = logging.getLogger(__name__)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 
 STORAGE_RETENTION_SECONDS = 3 * 24 * 60 * 60
@@ -254,6 +210,25 @@ TEXTS = {
         "downloading": "பதிவிறக்குகிறது... காத்திருங்கள் ⏳",
         "too_big": "கோப்பு 50 MB-ஐ விட பெரியது, அனுப்ப முடியாது.",
 
+        "preview_loading": "இணைப்பை சரிபார்க்கிறது... ⏳",
+        "preview_caption": "🎬 {title}\n👤 {uploader}\n⏱ {duration}",
+        "preview_spotify_note": "Spotify பாடல்கள் DRM பாதுகாப்பில் உள்ளன. YouTube-ல் பொருத்தமான பாடலைத் தேடி MP3 ஆக வழங்குகிறேன்.",
+        "preview_error": "இந்த இணைப்பின் விவரங்களைப் பெற முடியவில்லை. அது தனிப்பட்டதாகவோ கிடைக்காததாகவோ இருக்கலாம்.",
+        "preview_retry": "🔄 மீண்டும் முயற்சி",
+        "preview_video": "▶ வீடியோ",
+        "preview_mp3": "🎵 MP3",
+        "preview_thumbnail": "🖼 Thumbnail",
+        "preview_cancel": "✖ ரத்து",
+        "preview_choose_quality": "வீடியோ தரத்தைத் தேர்ந்தெடுக்கவும்:",
+        "preview_cancelled": "பதிவிறக்கம் ரத்து செய்யப்பட்டது.",
+        "preview_thumbnail_error": "Thumbnail-ஐ அனுப்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+        "unknown_duration": "தெரியவில்லை",
+        "quality_360": "360p",
+        "quality_480": "480p",
+        "quality_720": "720p",
+        "quality_best": "சிறந்த தரம்",
+        "preview_back": "⬅ திரும்பு",
+
         "error": "பிழை: {e}",
         "unknown": "புரியவில்லை 😕 கீழே உள்ள பொத்தான்களில் ஒன்றை அழுத்துங்கள்.",
     },
@@ -283,6 +258,25 @@ TEXTS = {
 
         "downloading": "Downloading... please wait ⏳",
         "too_big": "File is bigger than 50 MB, cannot send.",
+
+        "preview_loading": "Checking link... ⏳",
+        "preview_caption": "🎬 {title}\n👤 {uploader}\n⏱ {duration}",
+        "preview_spotify_note": "Spotify tracks are DRM-protected. I’ll search YouTube for a match and offer it as an MP3.",
+        "preview_error": "I couldn’t read this link. It may be private or unavailable.",
+        "preview_retry": "🔄 Retry",
+        "preview_video": "▶ Video",
+        "preview_mp3": "🎵 MP3",
+        "preview_thumbnail": "🖼 Thumbnail",
+        "preview_cancel": "✖ Cancel",
+        "preview_choose_quality": "Choose video quality:",
+        "preview_cancelled": "Download cancelled.",
+        "preview_thumbnail_error": "Could not send the thumbnail. Please try again.",
+        "unknown_duration": "Unknown",
+        "quality_360": "360p",
+        "quality_480": "480p",
+        "quality_720": "720p",
+        "quality_best": "Best",
+        "preview_back": "⬅ Back",
 
         "error": "Error: {e}",
         "unknown": "I didn't understand 😕 Please press one of the buttons below.",
@@ -633,9 +627,274 @@ async def mp3_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+def format_duration(seconds, context):
+    if seconds is None:
+        return tr(context, "unknown_duration")
+
+    total_seconds = int(seconds)
+    minutes, seconds = divmod(total_seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}:{minutes:02}:{seconds:02}"
+    return f"{minutes}:{seconds:02}"
+
+
+def preview_caption(context, info):
+    title = str(info.get("title") or "Unknown title")[:250]
+    uploader = str(info.get("uploader") or "Unknown")[:150]
+    duration = format_duration(info.get("duration"), context)
+    caption = tr(
+        context,
+        "preview_caption",
+        title=title,
+        uploader=uploader,
+        duration=duration,
+    )
+    if info.get("is_spotify"):
+        caption += "\n\n" + tr(context, "preview_spotify_note")
+    return caption
+
+
+def preview_keyboard(context, info):
+    buttons = []
+    if not info.get("is_spotify"):
+        buttons.append([
+            InlineKeyboardButton(
+                tr(context, "preview_video"),
+                callback_data="preview_video",
+            )
+        ])
+
+    actions = [
+        InlineKeyboardButton(
+            tr(context, "preview_mp3"),
+            callback_data="preview_mp3",
+        )
+    ]
+    if info.get("thumbnail"):
+        actions.append(
+            InlineKeyboardButton(
+                tr(context, "preview_thumbnail"),
+                callback_data="preview_thumbnail",
+            )
+        )
+    buttons.append(actions)
+    buttons.append([
+        InlineKeyboardButton(
+            tr(context, "preview_cancel"),
+            callback_data="preview_cancel",
+        )
+    ])
+    return InlineKeyboardMarkup(buttons)
+
+
+def quality_keyboard(context):
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("360p", callback_data="preview_quality_360"),
+            InlineKeyboardButton("480p", callback_data="preview_quality_480"),
+        ],
+        [
+            InlineKeyboardButton("720p", callback_data="preview_quality_720"),
+            InlineKeyboardButton(
+                tr(context, "quality_best"),
+                callback_data="preview_quality_best",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                tr(context, "preview_back"),
+                callback_data="preview_back",
+            ),
+            InlineKeyboardButton(
+                tr(context, "preview_cancel"),
+                callback_data="preview_cancel",
+            ),
+        ],
+    ])
+
+
+def preview_retry_keyboard(context):
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                tr(context, "preview_retry"),
+                callback_data="preview_retry",
+            ),
+            InlineKeyboardButton(
+                tr(context, "preview_cancel"),
+                callback_data="preview_cancel",
+            ),
+        ]
+    ])
+
+
+async def show_link_preview(message, context, url):
+    try:
+        status_message = await message.reply_text(
+            tr(context, "preview_loading")
+        )
+    except Exception:
+        LOGGER.exception("Could not send link preview status")
+        raise
+
+    context.user_data.pop("link_preview", None)
+    context.user_data["preview_request"] = url
+    try:
+        info = await asyncio.to_thread(extract_link_metadata, url)
+    except Exception:
+        LOGGER.exception("Could not prepare link preview")
+        try:
+            await status_message.edit_text(
+                tr(context, "preview_error"),
+                reply_markup=preview_retry_keyboard(context),
+            )
+        except Exception:
+            LOGGER.exception("Could not display link preview error")
+            raise
+        return
+
+    info["source_url"] = url
+    context.user_data["link_preview"] = info
+    caption = preview_caption(context, info)
+    keyboard = preview_keyboard(context, info)
+
+    if info.get("thumbnail"):
+        try:
+            await message.reply_photo(
+                photo=info["thumbnail"],
+                caption=caption,
+                reply_markup=keyboard,
+            )
+        except Exception:
+            LOGGER.exception("Could not send link preview thumbnail")
+            try:
+                await status_message.edit_text(
+                    tr(context, "preview_error"),
+                    reply_markup=preview_retry_keyboard(context),
+                )
+            except Exception:
+                LOGGER.exception("Could not display thumbnail failure")
+                raise
+            return
+
+        try:
+            await status_message.delete()
+        except Exception:
+            LOGGER.exception("Could not remove link preview status message")
+    else:
+        try:
+            await status_message.edit_text(
+                caption,
+                reply_markup=keyboard,
+            )
+        except Exception:
+            LOGGER.exception("Could not display link preview")
+            raise
+
+
+async def edit_preview_message(query, context, text, reply_markup=None):
+    if query.message.photo:
+        await query.edit_message_caption(
+            caption=text,
+            reply_markup=reply_markup,
+        )
+    else:
+        await query.edit_message_text(
+            text=text,
+            reply_markup=reply_markup,
+        )
+
+
+async def preview_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    try:
+        await query.answer()
+    except Exception:
+        LOGGER.exception("Could not acknowledge link preview button")
+        raise
+
+    action = query.data.removeprefix("preview_")
+    if action == "retry":
+        url = context.user_data.get("preview_request")
+        if url:
+            await show_link_preview(query.message, context, url)
+        return
+
+    if action == "cancel":
+        context.user_data.pop("link_preview", None)
+        context.user_data.pop("preview_request", None)
+        await edit_preview_message(
+            query,
+            context,
+            tr(context, "preview_cancelled"),
+        )
+        return
+
+    info = context.user_data.get("link_preview")
+    if not info:
+        await edit_preview_message(
+            query,
+            context,
+            tr(context, "preview_error"),
+        )
+        return
+
+    if action == "video":
+        await edit_preview_message(
+            query,
+            context,
+            tr(context, "preview_choose_quality"),
+            reply_markup=quality_keyboard(context),
+        )
+        return
+
+    if action == "back":
+        await edit_preview_message(
+            query,
+            context,
+            preview_caption(context, info),
+            reply_markup=preview_keyboard(context, info),
+        )
+        return
+
+    if action == "thumbnail":
+        try:
+            await query.message.reply_photo(
+                photo=info["thumbnail"],
+                caption=str(info.get("title") or "")[:900],
+            )
+        except Exception:
+            LOGGER.exception("Could not send requested thumbnail")
+            await query.message.reply_text(
+                tr(context, "preview_thumbnail_error")
+            )
+        return
+
+    if action == "mp3":
+        await do_mp3(
+            query.message,
+            context,
+            info["download_url"],
+        )
+        return
+
+    if action.startswith("quality_"):
+        quality = action.split("_", 1)[1]
+        heights = {"360": 360, "480": 480, "720": 720, "best": None}
+        if quality not in heights:
+            return
+        await do_social_download(
+            query.message,
+            context,
+            info["download_url"],
+            max_height=heights[quality],
+        )
+
+
 # ---------- SOCIAL DOWNLOAD ----------
 
-async def do_social_download(message, context, url):
+async def do_social_download(message, context, url, max_height=None):
     if not url.startswith("http"):
         await message.reply_text(
             tr(context, "social_ask")
@@ -661,8 +920,15 @@ async def do_social_download(message, context, url):
         elif data.get("status") == "finished":
             progress["status"] = "Preparing media"
 
+    format_selector = "best"
+    if max_height is not None:
+        format_selector = (
+            f"bestvideo[height<={max_height}]+bestaudio/"
+            f"best[height<={max_height}]/best"
+        )
+
     opts = {
-        "format": "best",
+        "format": format_selector,
         "outtmpl": os.path.join(download_dir, "%(playlist_index)s-%(id)s.%(ext)s"),
         "noplaylist": True,
         "socket_timeout": 30,
@@ -840,9 +1106,16 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             return
 
-    # Normal text input based on selected mode.
-
     mode = context.user_data.get("mode")
+
+    # Keep explicit tool modes ahead of automatic link handling.
+    url = extract_supported_url(text)
+    if url and mode in (None, "social"):
+        context.user_data["mode"] = None
+        await show_link_preview(update.message, context, url)
+        return
+
+    # Normal text input based on selected mode.
 
     if mode == "qr":
 
@@ -899,7 +1172,7 @@ persistence = PicklePersistence(
 
 app = (
     ApplicationBuilder()
-    .token(TOKEN)
+    .token(BOT_TOKEN)
     .request(HTTPXRequest(
         read_timeout=300,
         write_timeout=300,
@@ -923,6 +1196,10 @@ app.add_handler(
 
 app.add_handler(
     CommandHandler("language", ask_language)
+)
+
+app.add_handler(
+    CommandHandler("settings", ask_language)
 )
 
 app.add_handler(
@@ -970,6 +1247,13 @@ app.add_handler(
     CallbackQueryHandler(
         pdf_buttons,
         pattern="^(makepdf|clearimg)$",
+    )
+)
+
+app.add_handler(
+    CallbackQueryHandler(
+        preview_buttons,
+        pattern="^preview_",
     )
 )
 

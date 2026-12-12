@@ -1,6 +1,7 @@
 bot_data.pkl
 botdata.pkl
 *.pkl
+.env
 bot_files/
 __pycache__/
 *.py[cod]

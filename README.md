@@ -26,25 +26,23 @@ python -m pip install -r requirements.txt
 
 ## Set the token on Windows
 
-Command Prompt:
-
-```bat
-set BOT_TOKEN=PASTE_YOUR_NEW_TOKEN_HERE
-python bot.py
-```
-
-PowerShell:
+Copy `.env.example` to `.env`, replace the placeholder with your bot token,
+then run the bot from PowerShell:
 
 ```powershell
-$env:BOT_TOKEN="PASTE_YOUR_NEW_TOKEN_HERE"
+Copy-Item .env.example .env
+notepad .env
 python bot.py
 ```
+
+The bot also accepts `BOT_TOKEN` as an environment variable, which is useful
+for deployment. The local `.env` file is ignored by Git.
 
 ## Use
 
-- Send `/start` and choose Tamil or English.
+- Send `/start` and choose Tamil or English. Use `/settings` to change the language later.
 - Use the menu for PDF creation, QR generation, MP3 downloads, and **Social Download**.
-- For social media, paste an Instagram or TikTok link after choosing **Social Download**. You can also use `/social <link>`.
+- For social media, paste a supported link to see its preview and available actions, or choose **Social Download**. You can also use `/social <link>`.
 - For MP3, choose **Download MP3**, then send a song name or YouTube link. You can also use `/mp3 <song name or link>`.
 - Social downloads may contain several files; the bot sends each file separately. Files larger than 50 MB cannot be sent.
 - Temporary bot files are retained for 3 days and cleaned every 6 hours.
