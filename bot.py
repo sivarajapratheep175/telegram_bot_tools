@@ -47,13 +47,16 @@ logging.basicConfig(
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
+DATA_DIR = os.path.abspath(os.environ.get("BOT_DATA_DIR", os.getcwd()))
+BOT_FILES_DIR = os.path.join(DATA_DIR, "bot_files")
+os.makedirs(BOT_FILES_DIR, exist_ok=True)
+
 
 STORAGE_RETENTION_SECONDS = 3 * 24 * 60 * 60
 STORAGE_WARNING_SECONDS = 24 * 60 * 60
 STORAGE_CLEANUP_INTERVAL_SECONDS = 6 * 60 * 60
 STORAGE_STATE_FILE = os.path.join(
-    os.getcwd(),
-    "bot_files",
+    BOT_FILES_DIR,
     ".storage_cleanup_state.json",
 )
 
@@ -95,17 +98,16 @@ async def clean_old_storage(application):
     deleted_chat_ids = set()
     storage_paths = []
 
-    bot_files_dir = os.path.join(os.getcwd(), "bot_files")
-    if os.path.isdir(bot_files_dir):
-        for name in os.listdir(bot_files_dir):
-            path = os.path.join(bot_files_dir, name)
+    if os.path.isdir(BOT_FILES_DIR):
+        for name in os.listdir(BOT_FILES_DIR):
+            path = os.path.join(BOT_FILES_DIR, name)
             if name == ".storage_cleanup_state.json":
                 continue
             if os.path.isfile(path) or os.path.isdir(path):
                 storage_paths.append(path)
 
-    for name in os.listdir(os.getcwd()):
-        path = os.path.join(os.getcwd(), name)
+    for name in os.listdir(DATA_DIR):
+        path = os.path.join(DATA_DIR, name)
         if not os.path.isfile(path):
             continue
         if re.match(r"^\d+(?:_|\.).*\.(?:img|pdf|png|mp3|mp4|m4a|webm|mkv|mov)$", name):
@@ -377,7 +379,7 @@ async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     images = context.user_data.setdefault("images", [])
 
-    path = f"{msg.chat_id}_{len(images)}.img"
+    path = os.path.join(DATA_DIR, f"{msg.chat_id}_{len(images)}.img")
 
     await tg_file.download_to_drive(path)
 
@@ -415,7 +417,7 @@ async def do_pdf(message, context):
         )
         return
 
-    out = f"{message.chat_id}.pdf"
+    out = os.path.join(DATA_DIR, f"{message.chat_id}.pdf")
 
     with open(out, "wb") as f:
         f.write(img2pdf.convert(images))
@@ -472,7 +474,7 @@ async def clear_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def do_qr(message, context, text):
 
-    path = f"{message.chat_id}_qr.png"
+    path = os.path.join(DATA_DIR, f"{message.chat_id}_qr.png")
 
     qrcode.make(text).save(path)
 
@@ -520,7 +522,7 @@ async def do_mp3(message, context, query):
 
     opts = {
         "format": "bestaudio/best",
-        "outtmpl": f"{chat_id}_%(id)s.%(ext)s",
+        "outtmpl": os.path.join(DATA_DIR, f"{chat_id}_%(id)s.%(ext)s"),
         "noplaylist": True,
         "playlist_items": "1",
         "max_filesize": 50 * 1024 * 1024,
@@ -906,8 +908,7 @@ async def do_social_download(message, context, url, max_height=None):
 
     chat_id = message.chat_id
     download_dir = os.path.join(
-        os.getcwd(),
-        "bot_files",
+        BOT_FILES_DIR,
         f"social_{chat_id}_{uuid.uuid4().hex}",
     )
     os.makedirs(download_dir, exist_ok=True)
@@ -1170,7 +1171,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ---------- RUN ----------
 
 persistence = PicklePersistence(
-    filepath="botdata.pkl"
+    filepath=os.path.join(DATA_DIR, "botdata.pkl")
 )
 
 app = (

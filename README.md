@@ -36,9 +36,10 @@ python bot.py
 ```
 
 The bot also accepts `BOT_TOKEN` as an environment variable, which is useful
-for deployment. When both are set, the local `.env` value takes precedence.
+for deployment. When both are set, the environment variable takes precedence.
 For deployment, do not include `.env`; set `BOT_TOKEN` in the hosting
-provider's environment settings. The local `.env` file is ignored by Git.
+provider's environment settings. The local `.env` file is ignored by Git and
+Docker.
 
 ## Use
 
@@ -62,6 +63,25 @@ For YouTube downloads using your own signed-in session, add the cookie export as
 ```
 
 Save the changes and redeploy. Locally, the bot can use `www.youtube.com_cookies.txt` from the project directory, or use `YOUTUBE_COOKIES_FILE` to point to a different file. Cookies are only passed to YouTube downloads. Never commit or share the cookie file; it grants access to your account. The local filename is excluded from Git and Docker build contexts.
+
+## Deploy on Render
+
+This project includes a `render.yaml` Blueprint for a Docker-based background
+worker. The worker uses Telegram long polling, so it does not need a public web
+port. The Blueprint also mounts a persistent disk at `/data`; bot settings and
+temporary files are stored there so they survive service restarts. Render
+charges for background workers and persistent disks.
+
+1. Push this project to a Git repository and connect it to Render.
+2. In Render, create a new **Blueprint Instance** from that repository and
+   select this project's `render.yaml` if it is not at the repository root.
+3. If this project is in a subdirectory, set the service root directory to
+   `TelegramBot`.
+4. Set the required `BOT_TOKEN` environment variable when prompted, then
+   deploy the worker.
+
+Do not run a second copy of this polling bot with the same token; Telegram
+only allows one active polling consumer for a bot token.
 
 ## Important
 
