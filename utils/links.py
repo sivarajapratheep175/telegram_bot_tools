@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 SUPPORTED_HOSTS = (
     "youtube.com",
     "youtu.be",
+    "instagram.com",
+    "tiktok.com",
     "x.com",
     "twitter.com",
     "threads.net",

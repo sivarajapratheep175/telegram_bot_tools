@@ -8,6 +8,9 @@ class ExtractSupportedUrlTests(unittest.TestCase):
         urls = [
             "https://www.youtube.com/watch?v=abc",
             "https://youtu.be/abc",
+            "https://www.instagram.com/reel/abc",
+            "https://www.tiktok.com/@user/video/123",
+            "https://vm.tiktok.com/abc",
             "https://x.com/user/status/123",
             "https://twitter.com/user/status/123",
             "https://www.threads.net/@user/post/123",
