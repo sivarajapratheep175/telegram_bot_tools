@@ -33,7 +33,9 @@ from telegram.request import HTTPXRequest
 
 from config import BOT_TOKEN
 from services.downloader import (
+    convert_video_to_telegram_mp4,
     extract_link_metadata,
+    instagram_cookie_options,
     javascript_runtime_option,
     social_download_format_options,
     youtube_cookie_options,
@@ -956,6 +958,7 @@ async def do_social_download(message, context, url, max_height=None):
         "no_warnings": False,
     }
     opts.update(social_download_format_options(max_height))
+    opts.update(instagram_cookie_options(url))
     opts.update(javascript_runtime_option())
 
     def run():
@@ -972,7 +975,13 @@ async def do_social_download(message, context, url, max_height=None):
             if os.path.isfile(path):
                 extension = os.path.splitext(name)[1].lower()
                 if extension in media_extensions:
-                    files.append(path)
+                    if extension in {".mp4", ".mov", ".mkv", ".webm"}:
+                        converted_path = convert_video_to_telegram_mp4(path)
+                        if converted_path != path:
+                            os.remove(path)
+                        files.append(converted_path)
+                    else:
+                        files.append(path)
         return files
 
     async def update_status():

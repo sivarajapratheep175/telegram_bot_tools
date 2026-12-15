@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 from urllib.error import URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import urlopen
@@ -26,13 +27,67 @@ def social_download_format_options(max_height=None):
     return {
         "format": format_selector,
         "merge_output_format": "mp4",
-        "postprocessors": [
-            {
-                "key": "FFmpegVideoConvertor",
-                "preferedformat": "mp4",
-            }
-        ],
     }
+
+
+def convert_video_to_telegram_mp4(path):
+    output_path = f"{os.path.splitext(path)[0]}.telegram.mp4"
+    command = [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        path,
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-movflags",
+        "+faststart",
+        output_path,
+    ]
+
+    try:
+        subprocess.run(
+            command,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except subprocess.CalledProcessError as error:
+        details = (error.stderr or "").strip()
+        message = "FFmpeg could not prepare the video for Telegram"
+        if details:
+            message = f"{message}: {details[-1000:]}"
+        raise RuntimeError(message) from error
+
+    if not os.path.isfile(output_path):
+        raise FileNotFoundError("FFmpeg did not create the Telegram-compatible video")
+
+    return output_path
+
+
+def instagram_cookie_options(query):
+    hostname = (urlparse(query).hostname or "").lower()
+    if not (hostname == "instagram.com" or hostname.endswith(".instagram.com")):
+        return {}
+
+    cookie_file = os.environ.get("INSTAGRAM_COOKIES_FILE")
+    if not cookie_file:
+        return {}
+
+    if not os.path.isfile(cookie_file):
+        raise FileNotFoundError("Configured Instagram cookies file does not exist")
+
+    return {"cookiefile": cookie_file}
 
 
 def youtube_cookie_options(query):
@@ -101,6 +156,7 @@ def _extract_info(query):
     }
     options.update(javascript_runtime_option())
     options.update(youtube_cookie_options(query))
+    options.update(instagram_cookie_options(query))
 
     try:
         with yt_dlp.YoutubeDL(options) as downloader:

@@ -14,7 +14,7 @@ Features:
 
 - Python 3.11 or newer
 - FFmpeg installed and available on PATH (required for MP3 extraction and
-  merging/converting social video and audio streams)
+  merging social streams and preparing Telegram-compatible MP4/AAC video)
 - Internet access to Telegram and supported media platforms
 - A Telegram bot token from @BotFather
 
@@ -64,6 +64,21 @@ For YouTube downloads using your own signed-in session, add the cookie export as
 ```
 
 Save the changes and redeploy. Locally, the bot can use `www.youtube.com_cookies.txt` from the project directory, or use `YOUTUBE_COOKIES_FILE` to point to a different file. Cookies are only passed to YouTube downloads. Never commit or share the cookie file; it grants access to your account. The local filename is excluded from Git and Docker build contexts.
+
+## Instagram cookies on Render
+
+If Instagram requires an authenticated session to provide the complete media,
+add a valid Netscape-format Instagram cookie export as a **Secret File** in the
+Render service, named `instagram_cookies.txt`. Set `INSTAGRAM_COOKIES_FILE` to:
+
+```text
+/etc/secrets/instagram_cookies.txt
+```
+
+Cookies are only passed to Instagram URLs and are used for both media preview
+and download requests. Keep the cookie file private, never commit it, and
+refresh it when the Instagram session expires. Authentication does not bypass
+Instagram access restrictions; only download content you are permitted to use.
 
 ## Deploy on Render
 
