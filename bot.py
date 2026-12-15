@@ -7,6 +7,8 @@ import json
 import time
 import re
 import logging
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import img2pdf
 import qrcode
 import yt_dlp
@@ -46,6 +48,23 @@ logging.basicConfig(
 )
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"Bot is running"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def start_health_server():
+    port = int(os.environ.get("PORT", 10000))
+    server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
 
 DATA_DIR = os.path.abspath(os.environ.get("BOT_DATA_DIR", os.getcwd()))
 BOT_FILES_DIR = os.path.join(DATA_DIR, "bot_files")
@@ -1286,4 +1305,5 @@ app.add_handler(
 
 print("Telegram Utility Bot is running...")
 
+start_health_server()
 app.run_polling()
