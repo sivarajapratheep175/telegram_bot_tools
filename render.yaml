@@ -2,7 +2,7 @@ services:
   - type: worker
     name: telegram-utility-bot
     runtime: docker
-    plan: starter
+    plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile
     dockerContext: .
     envVars:
