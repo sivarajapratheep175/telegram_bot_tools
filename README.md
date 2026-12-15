@@ -13,7 +13,8 @@ Features:
 ## Requirements
 
 - Python 3.11 or newer
-- FFmpeg installed and available on PATH (required for MP3)
+- FFmpeg installed and available on PATH (required for MP3 extraction and
+  merging/converting social video and audio streams)
 - Internet access to Telegram and supported media platforms
 - A Telegram bot token from @BotFather
 

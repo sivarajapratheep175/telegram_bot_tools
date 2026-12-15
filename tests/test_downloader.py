@@ -2,7 +2,11 @@ import json
 import unittest
 from unittest.mock import patch
 
-from services.downloader import extract_link_metadata, is_spotify_url
+from services.downloader import (
+    extract_link_metadata,
+    is_spotify_url,
+    social_download_format_options,
+)
 
 
 class FakeResponse:
@@ -65,6 +69,26 @@ class ExtractLinkMetadataTests(unittest.TestCase):
 
     def test_recognizes_spotify_short_links(self):
         self.assertTrue(is_spotify_url("https://spotify.link/abc"))
+
+
+class SocialDownloadFormatOptionsTests(unittest.TestCase):
+    def test_selects_and_merges_video_and_audio_as_mp4(self):
+        options = social_download_format_options()
+
+        self.assertEqual(options["format"], "bv*+ba/b")
+        self.assertEqual(options["merge_output_format"], "mp4")
+        self.assertEqual(
+            options["postprocessors"],
+            [{"key": "FFmpegVideoConvertor", "preferedformat": "mp4"}],
+        )
+
+    def test_applies_quality_cap_with_audio_and_fallbacks(self):
+        options = social_download_format_options(max_height=720)
+
+        self.assertEqual(
+            options["format"],
+            "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b",
+        )
 
 
 if __name__ == "__main__":

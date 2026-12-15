@@ -14,6 +14,27 @@ import yt_dlp
 LOGGER = logging.getLogger(__name__)
 
 
+def social_download_format_options(max_height=None):
+    if max_height is None:
+        format_selector = "bv*+ba/b"
+    else:
+        format_selector = (
+            f"bv*[height<={max_height}]+ba/"
+            f"b[height<={max_height}]/bv*+ba/b"
+        )
+
+    return {
+        "format": format_selector,
+        "merge_output_format": "mp4",
+        "postprocessors": [
+            {
+                "key": "FFmpegVideoConvertor",
+                "preferedformat": "mp4",
+            }
+        ],
+    }
+
+
 def youtube_cookie_options(query):
     if query.startswith("ytsearch"):
         is_youtube = True

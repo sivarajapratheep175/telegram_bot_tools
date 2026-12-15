@@ -35,6 +35,7 @@ from config import BOT_TOKEN
 from services.downloader import (
     extract_link_metadata,
     javascript_runtime_option,
+    social_download_format_options,
     youtube_cookie_options,
 )
 from utils.links import extract_supported_url
@@ -943,26 +944,18 @@ async def do_social_download(message, context, url, max_height=None):
         elif data.get("status") == "finished":
             progress["status"] = "Preparing media"
 
-    format_selector = "best"
-    if max_height is not None:
-        format_selector = (
-            f"bestvideo[height<={max_height}]+bestaudio/"
-            f"best[height<={max_height}]/best"
-        )
-
     opts = {
-        "format": format_selector,
         "outtmpl": os.path.join(download_dir, "%(playlist_index)s-%(id)s.%(ext)s"),
         "noplaylist": True,
         "socket_timeout": 30,
         "retries": 3,
         "fragment_retries": 3,
         "max_filesize": 50 * 1024 * 1024,
-        "merge_output_format": "mp4",
         "progress_hooks": [progress_hook],
         "quiet": True,
         "no_warnings": False,
     }
+    opts.update(social_download_format_options(max_height))
     opts.update(javascript_runtime_option())
 
     def run():
